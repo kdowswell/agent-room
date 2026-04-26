@@ -10,9 +10,13 @@ const PRICES: Record<string, { in: number; out: number }> = {
   'gemini-2.5-pro': { in: 1.25, out: 5 },
 };
 
+// Sort keys longest-first so more specific ids (e.g. 'gpt-4o-mini') match
+// before shorter prefixes (e.g. 'gpt-4o').
+const SORTED_KEYS = Object.keys(PRICES).sort((a, b) => b.length - a.length);
+
 export function estimateCost(modelId: string | undefined, inTok: number, outTok: number): number {
   const id = (modelId ?? '').toLowerCase();
-  const key = Object.keys(PRICES).find((k) => id.includes(k));
+  const key = SORTED_KEYS.find((k) => id.includes(k));
   const price = key ? PRICES[key] : { in: 3, out: 15 };
   return (inTok * price.in + outTok * price.out) / 1_000_000;
 }

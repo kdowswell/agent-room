@@ -17,14 +17,16 @@ describe('estimateCost', () => {
     expect(opus).toBeGreaterThan(sonnet);
   });
 
-  // KNOWN BUG: PRICES uses substring matching on Object.keys insertion order,
-  // so 'gpt-4o-mini' matches the 'gpt-4o' key first and is mis-priced as full 4o.
-  // This regression test pins the current behavior; flip it once pricing.ts is fixed
-  // (e.g. by sorting keys longest-first or using exact matches).
-  it('[regression] currently mis-prices gpt-4o-mini as gpt-4o (substring collision)', () => {
+  // Substring matching is resolved by checking longer keys first, so
+  // 'gpt-4o-mini' is priced with its own entry ($0.15 in / $0.60 out) and
+  // 'gpt-4o' is priced with its own entry ($2.50 in / $10 out). The mini
+  // model is correctly cheaper than the full 4o model.
+  it('prices gpt-4o-mini distinctly from gpt-4o (no substring collision)', () => {
     const big   = estimateCost('gpt-4o',      1_000_000, 1_000_000);
     const small = estimateCost('gpt-4o-mini', 1_000_000, 1_000_000);
-    expect(small).toBe(big);
+    expect(small).toBeLessThan(big);
+    expect(small).toBeCloseTo(0.75, 5);
+    expect(big).toBeCloseTo(12.5, 5);
   });
 
   it('matches model id case-insensitively and on substring', () => {

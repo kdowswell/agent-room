@@ -4,5 +4,11 @@ dist
 *.log
 .env
 .env.local
+.env.*
+# Local agent-room state — auth keys, session jsonl, worktrees. Should
+# never live inside a repo, but gitignored as a safety net.
+.agent-room/
 .agent-room-test/
+.pi/
+# Local Claude Code state
 .claude/

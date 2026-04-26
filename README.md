@@ -131,3 +131,8 @@ The UI is a near-verbatim TSX port of the original HTML/CSS/JSX prototype kept u
 ## License
 
 MIT — see `LICENSE`. Built on top of [`@mariozechner/pi-coding-agent`](https://github.com/badlogic/pi-mono) (also MIT).
+
+---
+
+Thanks for watching my video! If you enjoyed it, please **like** and **subscribe** for more. 🎬👍
+

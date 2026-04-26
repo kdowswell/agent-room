@@ -135,4 +135,5 @@ MIT — see `LICENSE`. Built on top of [`@mariozechner/pi-coding-agent`](https:/
 ---
 
 Thanks for watching my video! If you enjoyed it, please **like** and **subscribe** for more. 🎬👍
+https://www.youtube.com/@kurtdowswell
 

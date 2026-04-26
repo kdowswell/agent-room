@@ -1,0 +1,49 @@
+{
+  "name": "agent-room",
+  "version": "0.1.0",
+  "description": "Mission-control dashboard for AI coding agents — runs locally, drives pi-coding-agent sessions in parallel git worktrees.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "agent-room": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:server": "tsc -p tsconfig.json",
+    "build:ui": "vite build",
+    "build": "npm run build:server && npm run build:ui",
+    "dev:server": "tsc -p tsconfig.json --watch",
+    "dev:ui": "vite",
+    "dev": "concurrently -n server,ui -c blue,green \"npm:dev:server\" \"npm:dev:ui\"",
+    "start": "node dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fastify/static": "^7.0.4",
+    "@fastify/websocket": "^10.0.1",
+    "@mariozechner/pi-coding-agent": "^0.70.2",
+    "fastify": "^4.28.1",
+    "open": "^10.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "concurrently": "^8.2.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.5.3",
+    "vite": "^5.3.3",
+    "vitest": "^4.1.5"
+  }
+}

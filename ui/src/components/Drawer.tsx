@@ -44,7 +44,8 @@ export function Drawer({
   const isLive = agent.status === 'running' && replayIdx == null;
   const totalLines = agent.log.length;
 
-  const canChat = agent.status === 'running' || agent.status === 'blocked' || agent.status === 'idle';
+  const canChat = agent.status === 'running' || agent.status === 'blocked' ||
+                  agent.status === 'idle'    || agent.status === 'done';
   const isReplay = replayIdx != null;
   const disabled = !canChat || isReplay;
   const placeholder = isReplay
@@ -53,7 +54,9 @@ export function Drawer({
       ? `cannot message a ${STATUS_META[agent.status].label.toLowerCase()} agent`
       : agent.status === 'blocked'
         ? `nudge ${agent.name} or answer the request…`
-        : `message ${agent.name}…   (↑ history · ⏎ send)`;
+        : agent.status === 'done'
+          ? `${agent.name} finished. send a follow-up to continue…`
+          : `message ${agent.name}…   (↑ history · ⏎ send)`;
 
   const submit = () => {
     const text = draft.trim();

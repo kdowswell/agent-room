@@ -73,6 +73,13 @@ export class AgentRecord {
   private onUpdate: (a: Agent) => void;
   private onLog: (id: string, e: LogEntry) => void;
   private disposed = false;
+  /**
+   * Latches true on the first `agent_end` after productive work. Marks the
+   * agent's *original* task as done. Subsequent prompt-ends (after the user
+   * sends a follow-up) flip to `idle` instead, because by then the agent is
+   * mid-conversation rather than fresh from a completed job.
+   */
+  private hasCompletedOnce = false;
 
   constructor(params: AgentRecordParams) {
     const id = nextId();
@@ -166,9 +173,10 @@ export class AgentRecord {
       this.onUpdate(this.agent);
     }
     // promptEnded comes only from agent_end — the whole pi.prompt() cycle is
-    // finished, no autoloop will resume. This is the definitive idle signal.
-    // turn_end alone may fire mid-loop while pi is about to start another turn
-    // (steering messages, tool follow-ups), so don't act on it.
+    // finished, no autoloop will resume. This is the definitive terminal
+    // signal for one prompt cycle. turn_end alone may fire mid-loop while pi
+    // is about to start another turn (steering messages, tool follow-ups),
+    // so don't act on it.
     if (out.promptEnded && !this.disposed && this.agent.status === 'running') {
       if (this.agent.tokensIn === 0 && this.agent.tokensOut === 0 && this.agent.toolCalls === 0) {
         this.appendLog({
@@ -176,7 +184,14 @@ export class AgentRecord {
           text: 'agent ended without making any progress — likely an invalid API key, network error, or model rejection. Check the saved key.',
         });
         this.setStatus('failed');
+      } else if (!this.hasCompletedOnce) {
+        // First successful prompt cycle ⇒ task done. Latches so a follow-up
+        // doesn't keep re-flipping us to "done".
+        this.hasCompletedOnce = true;
+        this.setStatus('done');
       } else {
+        // Subsequent prompt-ends after a follow-up message ⇒ idle (active
+        // conversation, awaiting next instruction).
         this.setStatus('idle');
       }
     }

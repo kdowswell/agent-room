@@ -185,9 +185,12 @@ describe('normalizePiEvent', () => {
     expect(out.turnEnded).toBe(true);
   });
 
-  it('agent_end signals turn end without entry/usage', () => {
+  it('agent_end signals prompt + turn end without entry/usage', () => {
+    // promptEnded marks the entire pi.prompt() cycle as done (no autoloop will
+    // resume), distinct from turn_end which can fire mid-loop. AgentRecord
+    // uses promptEnded as the definitive signal to flip status to idle.
     const out = normalizePiEvent({ type: 'agent_end' }, buf());
-    expect(out).toEqual({ turnEnded: true });
+    expect(out).toEqual({ turnEnded: true, promptEnded: true });
   });
 
   it('returns {} for unknown event types', () => {

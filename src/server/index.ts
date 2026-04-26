@@ -119,10 +119,12 @@ export async function startServer(opts: StartOpts) {
   app.post<{ Body: Partial<ServerConfig> }>('/api/config', async (req) => writeConfig(req.body ?? {}));
 
   // ── WebSocket ─────────────────────────────────────────────────────────
+  // @fastify/websocket@10: handler signature is (socket, request) — the socket
+  // IS the WebSocket directly. Older docs / v7 used `conn.socket.send(...)`.
   app.register(async (ws) => {
-    ws.get('/ws/stream', { websocket: true }, (conn) => {
+    ws.get('/ws/stream', { websocket: true }, (socket: any /* WebSocket */) => {
       const send = (m: WSMessage) => {
-        try { conn.socket.send(JSON.stringify(m)); } catch { /* ignore */ }
+        try { socket.send(JSON.stringify(m)); } catch { /* ignore */ }
       };
 
       send({ type: 'agents.snapshot', agents: manager.list() });
@@ -138,7 +140,7 @@ export async function startServer(opts: StartOpts) {
         else if (m.kind === 'removed') send({ type: 'agent.removed', agentId: m.agentId });
       });
 
-      conn.socket.on('close', () => { off(); clearInterval(tickInterval); });
+      socket.on('close', () => { off(); clearInterval(tickInterval); });
     });
   });
 

@@ -67,6 +67,8 @@ export interface NormalizedEvent {
   usage?: { input: number; output: number };
   error?: string;
   turnEnded?: boolean;
+  /** Set by `agent_end` — the whole prompt() cycle is done, not just one turn. */
+  promptEnded?: boolean;
 }
 
 export function normalizePiEvent(ev: any, thinkingBuf: { current: string }): NormalizedEvent {
@@ -106,15 +108,41 @@ export function normalizePiEvent(ev: any, thinkingBuf: { current: string }): Nor
         entry = { t: 0, kind: 'think' as LogKind, text: shorten(thinkingBuf.current.trim(), 200) };
         thinkingBuf.current = '';
       }
+      // If the assistant produced a final text message on this turn, capture
+      // it so the user can see "what did the agent decide?" without diving
+      // into the pi session jsonl.
+      const finalText = readAssistantText(ev.message);
+      if (finalText && !entry) {
+        entry = { t: 0, kind: 'done' as LogKind, text: shorten(finalText, 240) };
+      } else if (finalText && entry) {
+        // We already have a thinking entry; queue the final text as a fail-
+        // through. (We can only return one entry per call; the assistant
+        // text is more valuable, so override.)
+        entry = { t: 0, kind: 'done' as LogKind, text: shorten(finalText, 240) };
+      }
       const usage = readUsage(ev.message);
       return { entry, usage, turnEnded: true };
     }
     case 'agent_end': {
-      return { turnEnded: true };
+      // The entire prompt() cycle is complete — pi will not autoloop further.
+      // This is the definitive signal to flip status out of "running".
+      return { turnEnded: true, promptEnded: true };
     }
     default:
       return {};
   }
+}
+
+function readAssistantText(message: any): string | undefined {
+  if (!message) return undefined;
+  // pi messages typically have role:'assistant', content: TextContent[]
+  const content = message.content;
+  if (Array.isArray(content)) {
+    const textPart = content.find((c: any) => c?.type === 'text' && typeof c.text === 'string');
+    if (textPart?.text) return String(textPart.text).trim();
+  }
+  if (typeof message.text === 'string') return message.text.trim();
+  return undefined;
 }
 
 function readUsage(message: any): { input: number; output: number } | undefined {

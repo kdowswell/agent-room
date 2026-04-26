@@ -1,6 +1,6 @@
 import { createAgentSession, SessionManager } from '@mariozechner/pi-coding-agent';
 import type { Agent, Archetype, LogEntry } from '../shared/types.js';
-import { getAuthStorage } from './auth.js';
+import { getAuthStorage, hasAuth } from './auth.js';
 import { createWorktree, removeWorktree, type WorktreeInfo } from './workspace.js';
 import { normalizePiEvent } from './pi-bridge.js';
 import { estimateCost } from './pricing.js';
@@ -17,6 +17,32 @@ const NAME_POOL = [
 
 let _seq = 0;
 function nextId(): string { return `a${(++_seq).toString(36)}${Date.now().toString(36).slice(-4)}`; }
+
+function extractErrorMessage(ev: any): string | undefined {
+  if (!ev || typeof ev !== 'object') return undefined;
+  // pi event types known to carry errors:
+  // - compaction_end { errorMessage?, aborted, willRetry }
+  // - auto_retry_start { errorMessage }
+  // - auto_retry_end { finalError? }
+  if (typeof ev.errorMessage === 'string' && ev.errorMessage) return `pi: ${ev.errorMessage}`;
+  if (typeof ev.finalError === 'string' && ev.finalError) return `pi: ${ev.finalError}`;
+  // generic { type: 'error', error: ... } shape
+  if (ev.type === 'error') {
+    const msg = ev.error?.message ?? ev.message ?? ev.error;
+    if (msg) return `pi error: ${String(msg)}`;
+  }
+  return undefined;
+}
+
+function providerFromModel(modelId: string | undefined): string | undefined {
+  if (!modelId) return undefined;
+  const lower = modelId.toLowerCase();
+  if (lower.includes('/')) return lower.split('/')[0];
+  if (lower.startsWith('claude')) return 'anthropic';
+  if (lower.startsWith('gpt') || lower.startsWith('o1') || lower.startsWith('o3')) return 'openai';
+  if (lower.startsWith('gemini')) return 'google';
+  return undefined;
+}
 function pickName(taken: Set<string>): string {
   for (const n of NAME_POOL) if (!taken.has(n)) return n;
   return `agent-${_seq}`;
@@ -72,6 +98,21 @@ export class AgentRecord {
   }
 
   async start(repoPath: string): Promise<void> {
+    // Pre-flight: make sure SOME provider is configured. Without this pi's
+    // prompt() rejects asynchronously, agent_end fires, and our normalizer
+    // flips status back to idle — making it look like the agent silently
+    // never started.
+    const provider = providerFromModel(this.modelId) ?? 'anthropic';
+    if (!(await hasAuth(provider))) {
+      this.appendLog({
+        t: 0, kind: 'fail',
+        text: `no API key configured for "${provider}". Open the Tweaks panel (⚙) and save your key, then re-spawn.`,
+      });
+      this.agent.status = 'failed';
+      this.onUpdate(this.agent);
+      return;
+    }
+
     this.worktree = await createWorktree(repoPath, this.agent.id, this.agent.branch);
     this.agent.workspacePath = this.worktree.path;
 
@@ -97,6 +138,16 @@ export class AgentRecord {
 
   private handleEvent(ev: any) {
     if (this.disposed) return;
+
+    // Capture any error-shaped event types pi emits (auth rejections, LLM
+    // errors, retry exhaustion) so we don't silently flip to idle.
+    const errMsg = extractErrorMessage(ev);
+    if (errMsg) {
+      this.appendLog({ t: 0, kind: 'fail', text: errMsg });
+      this.setStatus('failed');
+      return;
+    }
+
     const out = normalizePiEvent(ev, this.thinkingBuf);
     if (out.entry) {
       if (out.entry.kind === 'tool') {
@@ -114,10 +165,18 @@ export class AgentRecord {
       this.agent.cost += estimateCost(this.modelId, out.usage.input, out.usage.output);
       this.onUpdate(this.agent);
     }
-    if (out.turnEnded && !this.disposed) {
-      // Stay 'running' if pi is still streaming (tool loop continues).
-      const streaming = !!this.session?.isStreaming;
-      if (!streaming && this.agent.status === 'running') {
+    // promptEnded comes only from agent_end — the whole pi.prompt() cycle is
+    // finished, no autoloop will resume. This is the definitive idle signal.
+    // turn_end alone may fire mid-loop while pi is about to start another turn
+    // (steering messages, tool follow-ups), so don't act on it.
+    if (out.promptEnded && !this.disposed && this.agent.status === 'running') {
+      if (this.agent.tokensIn === 0 && this.agent.tokensOut === 0 && this.agent.toolCalls === 0) {
+        this.appendLog({
+          t: 0, kind: 'fail',
+          text: 'agent ended without making any progress — likely an invalid API key, network error, or model rejection. Check the saved key.',
+        });
+        this.setStatus('failed');
+      } else {
         this.setStatus('idle');
       }
     }

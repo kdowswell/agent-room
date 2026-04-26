@@ -8,27 +8,26 @@ export function getAuthStorage(): AuthStorage {
   return _instance;
 }
 
+/**
+ * Persist an API key to ~/.agent-room/auth.json (file mode 0600).
+ * Survives CLI restarts. Pi's setRuntimeApiKey alone is in-memory only.
+ */
 export async function setApiKey(provider: string, apiKey: string): Promise<void> {
   const auth = getAuthStorage();
+  // Disk-persisted credential
+  auth.set(provider, { type: 'api_key', key: apiKey });
+  // Also set as runtime override so it takes effect immediately for any
+  // subsequent getApiKey() call, even before reload().
   auth.setRuntimeApiKey(provider, apiKey);
-  // Best-effort persist to disk: AuthStorage's exact persisted-key API varies by version,
-  // but setRuntimeApiKey at minimum keeps the key in memory for this process.
-  const anyAuth = auth as unknown as { setApiKey?: (p: string, k: string) => Promise<void> | void };
-  if (typeof anyAuth.setApiKey === 'function') {
-    await anyAuth.setApiKey(provider, apiKey);
-  }
 }
 
 export async function listConfiguredProviders(): Promise<string[]> {
   const auth = getAuthStorage();
-  const providers: string[] = [];
-  for (const p of ['anthropic', 'openai', 'google', 'groq', 'xai', 'openrouter']) {
-    try {
-      const key = await auth.getApiKey(p);
-      if (key) providers.push(p);
-    } catch {
-      // ignore
-    }
-  }
-  return providers;
+  // Refresh from disk so we see keys written by other processes / earlier runs
+  auth.reload();
+  return auth.list();
+}
+
+export async function hasAuth(provider: string): Promise<boolean> {
+  return getAuthStorage().hasAuth(provider);
 }
